@@ -74,6 +74,14 @@ main{flex:1;padding-top:20px;padding-bottom:24px}
 .opt .tr{color:inherit;margin-top:2px}
 .warn{background:color-mix(in srgb,var(--red) 10%,var(--bg));border:2px solid var(--red);border-radius:18px;padding:14px 16px;margin-bottom:16px}.warn b{display:block;font-size:17px}.warn p{font-size:15px;margin-top:2px}.warn .primary{margin-top:12px;width:100%}
 a.primary{text-decoration:none}
+.mic{min-height:52px;border-radius:16px;padding:10px 20px;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;border:2px solid var(--blue);background:var(--bg);color:var(--blue);transition:transform .12s}
+.mic:active{transform:scale(.97)}.mic.on{background:var(--blue);color:light-dark(#fff,#0d1424)}
+.mic.huge{width:100%;min-height:88px;font-size:20px;border-radius:24px;background:var(--blue);color:light-dark(#fff,#0d1424)}
+.heard{margin-top:16px;padding:14px 16px;border-radius:16px;background:var(--bg);border:2px solid var(--line)}
+.heard.good{border-color:var(--ok)}.heard.near{border-color:var(--blue)}.heard.far{border-color:var(--red)}
+.heard .pct{font-size:40px;font-weight:700;line-height:1.1;font-variant-numeric:tabular-nums}.heard.good .pct{color:var(--ok)}.heard.far .pct{color:var(--red)}
+.marks{font-size:22px;font-weight:700;margin:8px 0 2px;word-break:keep-all}.marks .bad{color:var(--red);text-decoration:underline wavy;text-underline-offset:5px}
+.vbox{margin-top:20px}.vbox .say{margin-top:12px}
 .note{color:var(--mute);font-size:14px;margin-top:20px;padding-top:16px;border-top:1px solid var(--line)}
 .card{background:var(--card);border-radius:24px;padding:24px 22px}
 .lab{color:var(--mute);font-size:14px;font-weight:600}
@@ -487,6 +495,59 @@ function externalLink(ua, url) {
   return null;
 }
 
+// 말하기 점수: 들린 글자와 정답을 자모(초성·중성·종성) 단위로 비교. 띄어쓰기·문장부호는 무시
+function normSpeech(s) { return String(s || '').toLowerCase().replace(/[^가-힣0-9a-z]/g, ''); }
+function jamo(s) {
+  var out = [];
+  Array.from(s).forEach(function (ch) {
+    var c = ch.charCodeAt(0) - 0xAC00;
+    if (c >= 0 && c < 11172) { out.push('i' + Math.floor(c / 588), 'm' + Math.floor(c % 588 / 28)); if (c % 28) out.push('f' + c % 28); }
+    else out.push(ch);
+  });
+  return out;
+}
+function editTable(a, b) {
+  var d = [];
+  for (var i = 0; i <= a.length; i++) { d.push([i]); for (var j = 1; j <= b.length; j++) d[i].push(i ? 0 : j); }
+  for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) {
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  }
+  return d;
+}
+function similarity(said, target) {
+  var a = jamo(normSpeech(said)), b = jamo(normSpeech(target));
+  if (!a.length || !b.length) return 0;
+  return Math.round(Math.max(0, 1 - editTable(a, b)[a.length][b.length] / Math.max(a.length, b.length)) * 100);
+}
+var SPEAK_GOOD = 85, SPEAK_NEAR = 60;
+// 후보(음성 인식이 준 여러 문장) 중 가장 잘 맞는 것. 숫자가 있는 표현은 읽는 글자(say)로도 비교
+// marks: 정답 글자마다 맞게 들렸는지(띄어쓰기·문장부호는 늘 맞음)
+function compareSpeech(alts, item) {
+  var targets = [item.ko].concat(item.say ? [item.say] : []), best = { score: -1, said: '', target: item.ko };
+  (alts || []).forEach(function (s) { targets.forEach(function (t) {
+    var sc = similarity(s, t); if (sc > best.score) best = { score: sc, said: s, target: t };
+  }); });
+  if (best.score < 0) best.score = 0;
+  var a = Array.from(normSpeech(best.target)), b = Array.from(normSpeech(best.said)), d = editTable(a, b), ok = [], i = a.length, j = b.length;
+  while (i > 0 && j > 0) {
+    if (d[i][j] === d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)) { ok[i - 1] = a[i - 1] === b[j - 1]; i--; j--; }
+    else if (d[i][j] === d[i - 1][j] + 1) { ok[--i] = false; }
+    else j--;
+  }
+  var k = 0;
+  best.marks = Array.from(best.target).map(function (ch) { return normSpeech(ch) ? { ch: ch, ok: !!ok[k++] } : { ch: ch, ok: true }; });
+  return best;
+}
+// 대화에서 말로 대답: 가장 가까운 보기(같으면 인식 후보 순서가 앞선 쪽), SPEAK_NEAR 미만이면 index -1
+function bestReply(alts, options) {
+  var best = { index: -1, score: 0, said: (alts || [])[0] || '' };
+  (alts || []).forEach(function (s) { options.forEach(function (o, n) {
+    var sc = compareSpeech([s], o).score; if (sc > best.score) best = { index: n, score: sc, said: s };
+  }); });
+  if (best.score < SPEAK_NEAR) best.index = -1;
+  return best;
+}
+
 function loadProgress(storage) {
   try {
     var p = JSON.parse(storage.getItem(KEY));
@@ -504,6 +565,7 @@ function loadProgress(storage) {
     check: svg('<path d="M20 6 9 17l-5-5"/>'),
     lock: svg('<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
     chat: svg('<path d="M21 11.5a8 8 0 0 1-8 8H4l1.6-3.2A8 8 0 1 1 21 11.5z"/><path d="M9 11.5h.01M13 11.5h.01M17 11.5h.01"/>'),
+    mic: svg('<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/>'),
     vol: svg('<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/>'),
   };
   const NOV = 'อุปกรณ์นี้ยังไม่มีเสียงภาษาเกาหลี ลองเปิดด้วย Chrome หรือเพิ่มเสียงภาษาเกาหลีในการตั้งค่าเครื่อง';
@@ -515,6 +577,7 @@ function loadProgress(storage) {
   const name = i => { const l = LESSONS[i]; return (l.read ? 'อักษร ' : 'ด่าน ') + (LESSONS.filter(x => !!x.read === !!l.read).indexOf(l) + 1); };
   const done = l => (prog[l.id]?.best || 0) >= 0.8;
 
+  let S = { s: 'home' }; // 소리 목록이 바로 준비되는 기기(아이폰 Safari 등)에서 settle()이 S를 읽으므로 먼저 선언
   const synth = window.speechSynthesis;
   let voices = [], settled = false;
   const isKo = v => /^ko/i.test(v.lang);
@@ -536,7 +599,33 @@ function loadProgress(storage) {
     synth.speak(u);
   }
 
-  let S = { s: 'home' };
+  // 말하기: 브라우저 음성 인식(안드로이드 Chrome·아이폰 Safari). 없으면 말하기 버튼을 숨기고 지금처럼 고르기만
+  const Rec = window.SpeechRecognition || window.webkitSpeechRecognition, canHear = !!Rec;
+  const esc = t => String(t).replace(/[&<>"']/g, ch => '&#' + ch.charCodeAt(0) + ';');
+  const MICERR = { 'not-allowed': 'ยังไม่ได้อนุญาตให้ใช้ไมโครโฟน กดอนุญาตในเบราว์เซอร์แล้วลองใหม่', 'service-not-allowed': 'ยังไม่ได้อนุญาตให้ใช้ไมโครโฟน กดอนุญาตในเบราว์เซอร์แล้วลองใหม่',
+    'no-speech': 'ไม่ได้ยินเสียง กดปุ่มแล้วพูดอีกครั้ง', 'audio-capture': 'หาไมโครโฟนไม่เจอ', network: 'ต้องต่ออินเทอร์เน็ตจึงจะฟังเสียงพูดได้' };
+  let rec = null;
+  function hear(done) {
+    if (rec) { rec.stop(); return; } // กดอีกครั้ง = พูดจบแล้ว
+    synth?.cancel();
+    const key = S;
+    try { rec = new Rec(); } catch (e) { return toast('เครื่องนี้ฟังเสียงพูดไม่ได้'); }
+    rec.lang = 'ko-KR'; rec.interimResults = false; rec.continuous = false; rec.maxAlternatives = 5;
+    rec.onresult = e => { const alts = Array.from(e.results[0] || [], a => a.transcript); if (S === key && alts.length) done(alts); };
+    rec.onerror = e => { if (e.error !== 'aborted') toast(MICERR[e.error] || 'ฟังเสียงพูดไม่สำเร็จ ลองอีกครั้ง'); };
+    rec.onend = () => { rec = null; if (S === key) { S.mic = false; draw(); } };
+    S.mic = true; draw();
+    try { rec.start(); } catch (e) { rec = null; S.mic = false; draw(); toast('ฟังเสียงพูดไม่สำเร็จ ลองอีกครั้ง'); }
+  }
+  const micBtn = (label, cls = '') => `<button class="mic ${cls} ${S.mic ? 'on' : ''}" data-a="speak" aria-pressed="${!!S.mic}">${ic.mic}${S.mic ? 'กำลังฟัง… พูดได้เลย (กดเมื่อพูดจบ)' : label}</button>`;
+  const heardBox = h => {
+    const cls = h.score >= SPEAK_GOOD ? 'good' : h.score >= SPEAK_NEAR ? 'near' : 'far';
+    const msg = cls === 'good' ? 'เยี่ยมมาก! เครื่องฟังออกชัดเจน' : cls === 'near' ? 'ใกล้แล้ว ตัวสีแดงยังฟังไม่ชัด ลองอีกครั้ง' : 'ยังไม่ตรง ลองฟังช้า ๆ แล้วพูดตาม';
+    return `<div class="heard ${cls}" role="status"><p class="pct">${h.score}%</p><p><b>${msg}</b></p>
+      <p class="marks ko" lang="ko">${h.marks.map(m => m.ok ? esc(m.ch) : `<span class="bad">${esc(m.ch)}</span>`).join('')}</p>
+      <p class="hint">เครื่องได้ยินว่า “<span lang="ko">${esc(h.said)}</span>” · คะแนนนี้คือเครื่องฟังออกแค่ไหน ไม่ใช่คะแนนสำเนียง</p></div>`;
+  };
+
   const line = (x, th) => `<p class="ko" lang="ko">${x.ko}</p><p class="pron">${x.pron}</p>${th ? `<p>${x.th}</p>` : ''}`;
   const cur = () => S.s === 'learn' ? LESSONS[S.l].items[S.i] : S.q[S.i].item;
 
@@ -561,7 +650,7 @@ function loadProgress(storage) {
           ${ext ? `<a class="primary" href="${ext}">เปิดใน Chrome</a>` : ''}</section>` : ''}${m ? `<button class="step rev" data-a="again"><span class="node">${m}</span>
           <span><b>ทบทวนข้อที่เคยตอบผิด</b><small>ตอบถูกแล้วจะหายไปจากรายการนี้</small></span><span class="go">ทบทวน</span></button>` : ''}
         <button class="step rev" data-a="talks"><span class="node">${ic.chat}</span>
-          <span><b>ฝึกสนทนาตามสถานการณ์</b><small>ฟังแล้วเลือกคำตอบ · ${DIALOGS.length} สถานการณ์</small></span><span class="go">ฝึกพูด</span></button>
+          <span><b>ฝึกสนทนาตามสถานการณ์</b><small>${canHear ? 'ฟังแล้วพูดตอบเป็นภาษาเกาหลี' : 'ฟังแล้วเลือกคำตอบ'} · ${DIALOGS.length} สถานการณ์</small></span><span class="go">ฝึกพูด</span></button>
         <ol class="path">${LESSONS.map((l, i) => {
           const un = isUnlocked(prog, i), d = done(l), best = prog[l.id]?.best;
           const cls = d ? 'done' : i === now ? 'now' : un ? '' : 'locked';
@@ -575,7 +664,7 @@ function loadProgress(storage) {
     },
     talks() {
       return top('ฝึกสนทนาตามสถานการณ์', '', DIALOGS.filter(done).length / DIALOGS.length * 100) +
-        `<main class="wrap"><p class="hint">ฟังสิ่งที่อีกฝ่ายพูด แล้วเลือกคำตอบที่เหมาะสม เริ่มจากสถานการณ์ไหนก่อนก็ได้</p>
+        `<main class="wrap"><p class="hint">ฟังสิ่งที่อีกฝ่ายพูด แล้ว${canHear ? 'พูดตอบเป็นภาษาเกาหลี (ดูคำใบ้หรือตัวเลือกได้)' : 'เลือกคำตอบที่เหมาะสม'} เริ่มจากสถานการณ์ไหนก่อนก็ได้</p>
         <ol class="path talks">${DIALOGS.map((d, i) => {
           const best = prog[d.id]?.best;
           return `<li class="${done(d) ? 'done' : ''}"><button class="step" data-a="talk" data-i="${i}">
@@ -584,18 +673,22 @@ function loadProgress(storage) {
         }).join('')}</ol></main>`;
     },
     talk() {
-      const d = DIALOGS[S.d], q = S.q[S.i], ans = S.pick != null, ok = S.pick === q.answer;
+      const d = DIALOGS[S.d], q = S.q[S.i], ans = S.pick != null, ok = S.pick === q.answer, voice = canHear && !ans && !S.show;
       return top(d.th, `${S.i + 1}/${S.q.length}`, (S.i + (ans ? 1 : 0)) / S.q.length * 100, 'talks') +
         `<main class="wrap">${S.i ? '' : `<p class="scene">${d.scene}</p>`}
           <p class="lab">${d.who}</p><section class="bub">${line(q.item, ans || S.hint)}
           <div class="say"><button class="play" data-a="say">${ic.vol}ฟังเสียง</button><button class="ghost" data-a="slow">ฟังช้า ๆ</button>${ans || S.hint ? '' : '<button class="ghost" data-a="hint">ดูคำแปล</button>'}</div></section>
           <p class="lab" style="margin-top:20px">คุณจะตอบว่าอะไร?</p>
-          <div class="opts" style="margin-top:8px">${q.options.map((o, n) => `<button class="opt ${ans ? (n === q.answer ? 'right' : n === S.pick ? 'wrong' : '') : ''}" data-a="pick" data-i="${n}"${ans ? ' disabled' : ''}>
-            <span><span class="ko" lang="ko">${o.ko}</span><small>${o.pron}</small>${ans ? `<small class="tr">${o.th}</small>` : ''}</span>${ans && n === q.answer ? ic.check + '<span class="sr">(คำตอบที่ถูก)</span>' : ans && n === S.pick ? '<span class="sr">(คำตอบของคุณ)</span>' : ''}</button>`).join('')}</div></main>
+          ${voice ? `<div class="vbox">${micBtn('กดแล้วพูดคำตอบ', 'huge')}
+            ${S.spoke ? `<p class="fb no" style="margin-top:12px">เครื่องได้ยินว่า “<span lang="ko">${esc(S.spoke.said)}</span>” ยังไม่ตรงกับคำตอบไหนเลย ลองพูดอีกครั้ง</p>` : ''}
+            ${S.clue ? `<p class="mean" style="margin-top:12px">คำใบ้: พูดว่า “${q.options[q.answer].th}”</p>` : ''}
+            <div class="say">${S.clue ? '' : '<button class="ghost" data-a="clue">ดูคำใบ้</button>'}<button class="ghost" data-a="showopts">ดูตัวเลือก</button></div></div>` : `<div class="opts" style="margin-top:8px">${q.options.map((o, n) => `<button class="opt ${ans ? (n === q.answer ? 'right' : n === S.pick ? 'wrong' : '') : ''}" data-a="pick" data-i="${n}"${ans ? ' disabled' : ''}>
+            <span><span class="ko" lang="ko">${o.ko}</span><small>${o.pron}</small>${ans ? `<small class="tr">${o.th}</small>` : ''}</span>${ans && n === q.answer ? ic.check + '<span class="sr">(คำตอบที่ถูก)</span>' : ans && n === S.pick ? '<span class="sr">(คำตอบของคุณ)</span>' : ''}</button>`).join('')}</div>`}
+          ${ans && S.voice ? `<p class="hint" style="margin-top:12px">คุณพูดว่า “<span lang="ko">${esc(S.voice.said)}</span>” · ตรงกับข้อที่เลือก ${S.voice.score}%</p>` : ''}</main>
         <nav class="bar"><div class="wrap">${ans
           ? `<p class="fb ${ok ? 'yes' : 'no'}">${ok ? 'ถูกต้อง!' : 'ยังไม่ถูก ดูข้อที่มีเครื่องหมายถูก'}</p>
              <button class="primary" data-a="nextq" style="flex:none">${S.i === S.q.length - 1 ? 'จบบทสนทนา' : 'ถัดไป'}</button>`
-          : `<p class="hint">เลือกคำตอบ 1 ข้อ</p>`}</div></nav>`;
+          : `<p class="hint">${voice ? 'พูดคำตอบเป็นภาษาเกาหลี' : 'เลือกคำตอบ 1 ข้อ'}</p>`}</div></nav>`;
     },
     talkend() {
       const d = DIALOGS[S.d], tot = S.q.length, all = S.n === tot;
@@ -617,7 +710,8 @@ function loadProgress(storage) {
           <p class="lab">${l.read ? 'ตัวอักษร' : 'ภาษาเกาหลี'}</p>
           <p class="big ko" lang="ko">${it.ko}</p>
           <p class="pron">${it.pron}</p>
-          <div class="say"><button class="play" data-a="say">${ic.vol}ฟังเสียง</button><button class="ghost" data-a="slow">ฟังช้า ๆ</button></div>
+          <div class="say"><button class="play" data-a="say">${ic.vol}ฟังเสียง</button><button class="ghost" data-a="slow">ฟังช้า ๆ</button>${canHear && !l.read ? micBtn('ลองพูด') : ''}</div>
+          ${S.heard ? heardBox(S.heard) : ''}
           <hr><p class="lab">${l.read ? 'วิธีอ่าน' : 'ความหมาย'}</p><p class="mean">${it.th}</p>
         </section></main>
         <nav class="bar"><div class="wrap">
@@ -679,7 +773,7 @@ function loadProgress(storage) {
     const p = parentOf(S.s);
     if (p) { synth?.cancel(); go(p); }
   });
-  const go = (s, o) => { S = Object.assign({}, S, o, { s }); syncHist(); draw(true); };
+  const go = (s, o) => { rec?.abort(); S = Object.assign({}, S, o, { s, mic: false }); syncHist(); draw(true); };
   const listenNow = () => { const q = S.q[S.i]; if ((S.s === 'talk' || q.type === 'listen') && hasKo()) speak(q.item); };
   function ask(items, rev) { go('quiz', { q: makeQuiz(items), rev, i: 0, n: 0, pick: null, miss: [] }); listenNow(); }
   const startQuiz = () => ask(LESSONS[S.l].items, false);
@@ -688,21 +782,31 @@ function loadProgress(storage) {
   const act = {
     open(i) {
       if (!isUnlocked(prog, i)) return toast(`ทำแบบทดสอบ${name(i - 1)} ให้ได้ 80% ขึ้นไปก่อน`);
-      const at = resumeAt(prog, i); go('learn', { l: i, i: at });
+      const at = resumeAt(prog, i); go('learn', { l: i, i: at, heard: null });
       if (at) toast(`ดูต่อจากข้อ ${at + 1} · กด “ก่อนหน้า” เพื่อย้อนกลับ`);
     },
     home() { synth?.cancel(); go('home'); },
     talks() { synth?.cancel(); go('talks'); },
-    talk(d) { go('talk', { d, q: makeTalk(DIALOGS[d]), i: 0, n: 0, pick: null, miss: [], hint: false }); listenNow(); },
+    talk(d) { go('talk', { d, q: makeTalk(DIALOGS[d]), i: 0, n: 0, pick: null, miss: [], hint: false, show: false, clue: false, spoke: null, voice: null }); listenNow(); },
+    clue() { S.clue = true; draw(); },
+    showopts() { rec?.abort(); S.show = true; draw(); },
+    speak() {
+      if (S.s === 'learn') return hear(alts => { S.heard = compareSpeech(alts, cur()); });
+      hear(alts => {
+        const q = S.q[S.i], b = bestReply(alts, q.options);
+        if (b.index < 0) { S.spoke = b; return; }
+        S.spoke = null; S.voice = b; act.pick(b.index);
+      });
+    },
     hint() { S.hint = true; draw(); },
     sayline(n) { const t = DIALOGS[S.d].turns[n >> 1]; speak(n % 2 ? t.replies[0] : t.item); },
-    prev() { if (S.i > 0) { S.i--; mark(); draw(); } },
-    next() { if (S.i < LESSONS[S.l].items.length - 1) { S.i++; mark(); draw(); } else { S.i = 0; mark(); startQuiz(); } },
+    prev() { if (S.i > 0) { rec?.abort(); S.i--; S.heard = null; mark(); draw(); } },
+    next() { rec?.abort(); S.heard = null; if (S.i < LESSONS[S.l].items.length - 1) { S.i++; mark(); draw(); } else { S.i = 0; mark(); startQuiz(); } },
     say() { speak(cur()); },
     slow() { speak(cur(), 0.6); },
     quiz: startQuiz,
     again() { ask(missedItems(prog), true); },
-    review() { go('learn', { i: 0 }); },
+    review() { go('learn', { i: 0, heard: null }); },
     pick(n) {
       if (S.pick != null) return;
       const q = S.q[S.i], talk = S.s === 'talk', right = q.options[q.answer]; S.pick = n;
@@ -713,7 +817,7 @@ function loadProgress(storage) {
       if (talk && hasKo()) speak(right);
     },
     nextq() {
-      if (S.i < S.q.length - 1) { S.i++; S.pick = null; S.hint = false; draw(true); listenNow(); return; }
+      if (S.i < S.q.length - 1) { S.i++; S.pick = null; S.hint = false; S.show = false; S.clue = false; S.spoke = null; S.voice = null; draw(true); listenNow(); return; }
       const talk = S.s === 'talk';
       if (talk || !S.rev) {
         const id = talk ? DIALOGS[S.d].id : LESSONS[S.l].id;
