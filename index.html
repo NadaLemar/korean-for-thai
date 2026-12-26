@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>เรียนภาษาเกาหลี</title>
 <meta name="description" content="เรียนประโยคเกาหลีที่ใช้จริงในชีวิตประจำวันและที่ทำงาน มีคำอ่านภาษาไทยและเสียงอ่าน ใช้ฟรี">
-<meta name="theme-color" content="#2857d1">
+<meta name="theme-color" content="#fffaf1">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
@@ -136,7 +136,7 @@ h2{font-size:17px;margin:0 0 4px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.primary:active,.ghost:active,.play:active,.opt:active{transform:none}}
 </style>
-<link rel="stylesheet" href="design.css?v=2">
+<link rel="stylesheet" href="design.css?v=3">
 </head>
 <body>
 <div id="app"></div>
@@ -1549,7 +1549,7 @@ function loadProgress(storage) {
   let prog;
   try { prog = migrate(loadProgress(localStorage)); } catch (e) { prog = migrate({}); }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(prog)); } catch (e) {} };
-  let theme = ['light','dark','system'].includes(prog.theme) ? prog.theme : 'system';
+  let theme = ['light','dark','system'].includes(prog.theme) ? prog.theme : 'light';
   const applyTheme = () => { if (theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme; };
   applyTheme();
   const name = i => { const l = LESSONS[i]; return (l.read ? 'อักษร ' : 'วันที่ ') + (LESSONS.filter(x => !!x.read === !!l.read).indexOf(l) + 1); };
