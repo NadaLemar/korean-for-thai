@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>เรียนภาษาเกาหลี</title>
 <meta name="description" content="เรียนประโยคเกาหลีที่ใช้จริงในชีวิตประจำวันและที่ทำงาน มีคำอ่านภาษาไทยและเสียงอ่าน ใช้ฟรี">
-<meta name="theme-color" content="#0047a0">
+<meta name="theme-color" content="#2857d1">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
@@ -136,6 +136,7 @@ h2{font-size:17px;margin:0 0 4px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.primary:active,.ghost:active,.play:active,.opt:active{transform:none}}
 </style>
+<link rel="stylesheet" href="design.css?v=2">
 </head>
 <body>
 <div id="app"></div>
@@ -1398,9 +1399,9 @@ function currentLesson(progress) {
     var p = progress[LESSONS[i].id];
     return isUnlocked(progress, i) && !(p && p.best >= 0.8);
   });
-  var started = LESSONS.some(function (l) { return !l.read && progress[l.id] && progress[l.id].best != null; });
+  var started = LESSONS.some(function (l) { return !l.read && ((progress[l.id] && progress[l.id].best != null) || (progress.at && progress.at[l.id] > 0) || progress.lastLesson === l.id); });
   var phrase = open.filter(function (i) { return !LESSONS[i].read; });
-  return started && phrase.length ? phrase[0] : open.length ? open[0] : -1;
+  return started ? (phrase.length ? phrase[0] : -1) : open.length ? open[0] : -1;
 }
 
 // 보던 곳: progress.at = { 단계 id: 카드 번호 }
@@ -1416,7 +1417,7 @@ function setAt(progress, id, n) {
 // 휴대폰 뒤로 가기를 누르면 갈 화면(null = 첫 화면이라 사이트를 떠남)
 // 대화는 연 곳(첫 화면의 그 주 목록 또는 대화 목록)으로
 function parentOf(screen, from) {
-  return screen === 'home' ? null : screen === 'talk' || screen === 'talkend' ? from || 'talks' : 'home';
+  return screen === 'home' ? null : screen === 'talk' || screen === 'talkend' ? from || 'talks' : screen === 'talks' ? 'practice' : (screen === 'quiz' || screen === 'result') && from === 'practice' ? 'practice' : 'home';
 }
 
 // 18개 단계를 9개씩 이틀로 나눔(2026-12-22): 예전에 통과한 단계는 둘째 날도 통과로
@@ -1436,6 +1437,30 @@ function externalLink(ua, url) {
     return 'intent://' + url.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;end';
   }
   return null;
+}
+
+// Local calendar dates follow the learner's device, not UTC.
+function dayKey(d) {
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function activityDays(progress) {
+  return progress.activity && typeof progress.activity === 'object' && !Array.isArray(progress.activity) ? progress.activity : {};
+}
+function recordSession(progress, correct, total, at) {
+  if (!(total > 0)) return;
+  var key = dayKey(at || new Date()), days = activityDays(progress), old = days[key] || {};
+  days[key] = { sessions: (Number(old.sessions) || 0) + 1, answered: (Number(old.answered) || 0) + total, correct: (Number(old.correct) || 0) + correct };
+  progress.activity = days;
+}
+function getStreak(progress, at) {
+  var days = activityDays(progress), date = new Date(at || Date.now()), n = 0;
+  if (!days[dayKey(date)]?.sessions) date.setDate(date.getDate() - 1);
+  while (days[dayKey(date)]?.sessions && n < 3660) { n++; date.setDate(date.getDate() - 1); }
+  return n;
+}
+function learnedItems(progress) {
+  var seen = new Set();
+  return LESSONS.filter(l => (progress[l.id]?.best || 0) >= .8 && !l.review).flatMap(l => l.items).filter(i => !seen.has(i.ko) && seen.add(i.ko));
 }
 
 // 말하기 점수: 들린 글자와 정답을 자모(초성·중성·종성) 단위로 비교. 띄어쓰기·문장부호는 무시
@@ -1510,6 +1535,13 @@ function loadProgress(storage) {
     chat: svg('<path d="M21 11.5a8 8 0 0 1-8 8H4l1.6-3.2A8 8 0 1 1 21 11.5z"/><path d="M9 11.5h.01M13 11.5h.01M17 11.5h.01"/>'),
     mic: svg('<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0M12 17v5M8 22h8"/>'),
     vol: svg('<path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a9 9 0 0 1 0 14"/>'),
+    book: svg('<path d="M3 5h7a2 2 0 0 1 2 2v14a3 3 0 0 0-3-3H3zM21 5h-7a2 2 0 0 0-2 2v14a3 3 0 0 1 3-3h6z"/>'),
+    practice: svg('<path d="M4 10a8 8 0 1 1 2 8M4 4v6h6"/><path d="m9 13 2 2 5-5"/>'),
+    chart: svg('<path d="M4 19V9m5 10V5m6 14v-7m5 7V3M3 21h18"/>'),
+    flame: svg('<path d="M12 22a7 7 0 0 0 7-7c0-3-2-6-4-8 0 4-2 5-3 6 1-6-3-10-3-10 0 5-4 8-4 12a7 7 0 0 0 7 7z"/>'),
+    arrow: svg('<path d="M4 12h16m-6-6 6 6-6 6"/>'),
+    star: svg('<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>'),
+    clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
   };
   const NOV = 'อุปกรณ์นี้ยังไม่มีเสียงภาษาเกาหลี ลองเปิดด้วย Chrome หรือเพิ่มเสียงภาษาเกาหลีในการตั้งค่าเครื่อง';
   const byKo = Object.fromEntries(allItems().map(x => [x.ko, x]));
@@ -1517,6 +1549,9 @@ function loadProgress(storage) {
   let prog;
   try { prog = migrate(loadProgress(localStorage)); } catch (e) { prog = migrate({}); }
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(prog)); } catch (e) {} };
+  let theme = ['light','dark','system'].includes(prog.theme) ? prog.theme : 'system';
+  const applyTheme = () => { if (theme === 'system') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = theme; };
+  applyTheme();
   const name = i => { const l = LESSONS[i]; return (l.read ? 'อักษร ' : 'วันที่ ') + (LESSONS.filter(x => !!x.read === !!l.read).indexOf(l) + 1); };
   const done = l => (prog[l.id]?.best || 0) >= 0.8;
   const wkOpen = {}; // 첫 화면에서 사용자가 펼치거나 접은 주(다시 그려도 그대로)
@@ -1527,10 +1562,9 @@ function loadProgress(storage) {
   let voices = [], settled = false;
   const isKo = v => /^ko/i.test(v.lang);
   const hasKo = () => !!synth && (voices.some(isKo) || !settled);
-  const settle = () => { const was = hasKo(); settled = true; if ((S.s === 'quiz' || S.s === 'home') && was !== hasKo()) draw(); };
+  const settle = () => { const was = hasKo(); settled = true; if (['quiz','home','practice'].includes(S.s) && was !== hasKo()) draw(); };
   const loadV = () => { voices = synth ? synth.getVoices() : []; if (voices.length) settle(); };
-  if (synth) { loadV(); synth.addEventListener?.('voiceschanged', loadV); }
-  setTimeout(settle, 1500);
+
 
   let tt;
   function toast(m) { toastEl.textContent = m; toastEl.hidden = false; clearTimeout(tt); tt = setTimeout(() => { toastEl.hidden = true; }, 3500); }
@@ -1574,10 +1608,13 @@ function loadProgress(storage) {
   const line = (x, th) => `<p class="ko" lang="ko">${x.ko}</p><p class="pron">${x.pron}</p>${th ? `<p>${x.th}</p>` : ''}`;
   const cur = () => S.s === 'learn' ? LESSONS[S.l].items[S.i] : S.q[S.i].item;
 
+  const nav = (active, cls) => `<nav class="${cls}" aria-label="เมนูหลัก"><div class="${cls === 'dock' ? 'dock-inner' : 'desktop-nav'}">${[['home','เรียน',ic.book],['practice','ฝึกฝน',ic.practice],['progress','ความคืบหน้า',ic.chart]].map(([a,t,icon])=>`<button class="nav-btn" data-a="${a}" ${a===active?'aria-current="page"':''}>${icon}<span>${t}</span></button>`).join('')}</div></nav>`;
+  const shell = active => `<header class="shell-head"><div class="dash-wrap shell-row"><button class="brand" data-a="home" aria-label="กลับหน้าแรก"><span class="brand-mark ko" lang="ko">한</span><span><strong>เรียนเกาหลี</strong><small class="ko" lang="ko">한국어 배우기</small></span></button>${nav(active,'desktop-nav')}<span class="status-chip" title="เรียนต่อเนื่อง">${ic.flame} ${getStreak(prog)} วัน</span></div></header>`;
+  const stat = (icon,n,label) => `<div class="stat">${icon}<strong>${n}</strong><small>${label}</small></div>`;
   const top = (title, count, pct, back = 'home') => `<header class="band slim"><div class="wrap"><div class="row">
-    <button class="icon" data-a="${back}" aria-label="${back === 'talks' ? 'กลับไปหน้าบทสนทนา' : 'กลับหน้าแรก'}">${ic.back}</button>
+    <button class="icon" data-a="${back}" aria-label="${back === 'talks' ? 'กลับไปหน้าบทสนทนา' : back === 'practice' ? 'กลับไปหน้าฝึกฝน' : 'กลับหน้าแรก'}">${ic.back}</button>
     <p class="ttl" tabindex="-1">${title}</p><span class="count">${count}</span></div>
-    <div class="meter"><i style="width:${pct}%"></i></div></div></header>`;
+    <div class="meter" role="progressbar" aria-label="ความคืบหน้า" aria-valuenow="${Math.round(pct)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%"></i></div></div></header>`;
 
   const V = {
     home() {
@@ -1597,7 +1634,7 @@ function loadProgress(storage) {
       };
       const idx = f => LESSONS.map((l, i) => i).filter(i => f(LESSONS[i]));
       const group = (key, open, cls, title, small, rows, extra = '') => `<details class="wk ${cls}" data-w="${key}"${(wkOpen[key] ?? open) ? ' open' : ''}>
-        <summary><b>${title}</b><small>${small}</small></summary><ol class="path">${rows.map(row).join('')}</ol>${extra}</details>`;
+        <summary><span class="wk-icon">${cls.includes('fin')?ic.check:key==='hg'?'한':String(key).slice(1)}</span><span><b>${title}</b><small>${small}</small></span></summary><ol class="path">${rows.map(row).join('')}</ol>${extra}</details>`;
       const hg = idx(l => l.read);
       const weeks = WEEKS.map(w => {
         const ds = idx(l => !l.read && l.week === w.n), k = ds.filter(i => done(LESSONS[i])).length;
@@ -1608,20 +1645,54 @@ function loadProgress(storage) {
         return group('w' + w.n, w.n === nowWeek, (w.n === nowWeek ? 'cur' : '') + (k === ds.length ? ' fin' : ''),
           `สัปดาห์ที่ ${w.n} · ${w.th}`, `<span lang="ko">${w.ko}</span> · ผ่านแล้ว ${k}/${ds.length} วัน`, ds, extra);
       }).join('');
-      return `<header class="band"><div class="wrap">
-        <p class="kick">สำหรับคนไทยที่อยู่และทำงานในเกาหลี</p>
-        <h1 tabindex="-1" class="ttl">เรียนภาษาเกาหลี<span class="ko" lang="ko">한국어 배우기</span></h1>
-        <div class="meter"><i style="width:${n / days.length * 100}%"></i></div>
-        <p class="kick">คอร์ส ${days.length} วัน · ผ่านแล้ว ${n} วัน</p></div></header>
-        <main class="wrap">${settled && !hasKo() ? `<section class="warn"><b>เปิดตรงนี้จะไม่มีเสียงภาษาเกาหลี</b>
-          <p>${ext ? 'แอปนี้เล่นเสียงไม่ได้ กดปุ่มด้านล่างเพื่อเปิดใน Chrome แล้วจะฟังเสียงได้' : 'ลองเปิดลิงก์นี้ด้วย Chrome หรือ Safari หรือเพิ่มเสียงภาษาเกาหลีในการตั้งค่าเครื่อง'} ระหว่างนี้ยังเรียนจากตัวอักษรได้ตามปกติ</p>
-          ${ext ? `<a class="primary" href="${ext}">เปิดใน Chrome</a>` : ''}</section>` : ''}${now >= 0 ? `<button class="step rev" data-a="open" data-i="${now}"><span class="node"><span class="ko">${LESSONS[now].mark || name(now).split(' ')[1]}</span></span>
-          <span><b>เรียนต่อ: ${name(now)}</b><small>${LESSONS[now].th}</small></span><span class="go">เริ่มเลย</span></button>` : ''}${m ? `<button class="step rev" data-a="again"><span class="node">${m}</span>
-          <span><b>ทบทวนข้อที่เคยตอบผิด</b><small>ตอบถูกแล้วจะหายไปจากรายการนี้</small></span><span class="go">ทบทวน</span></button>` : ''}
-        <button class="step rev" data-a="talks"><span class="node">${ic.chat}</span>
-          <span><b>ฝึกสนทนาตามสถานการณ์</b><small>${canHear ? 'ฟังแล้วพูดตอบเป็นภาษาเกาหลี' : 'ฟังแล้วเลือกคำตอบ'} · ${DIALOGS.length} สถานการณ์</small></span><span class="go">ฝึกพูด</span></button>
-        ${group('hg', now >= 0 && !!LESSONS[now].read, hg.every(i => done(LESSONS[i])) ? 'fin' : '', 'ก่อนเริ่ม · อ่านอักษรเกาหลี', `ไม่บังคับ · ผ่านแล้ว ${hg.filter(i => done(LESSONS[i])).length}/${hg.length} บท`, hg)}${weeks}
-        <p class="note">เรียนวันละ 1 บท ครบ ${WEEKS.length} สัปดาห์ (${days.length} วัน) · วันที่ 6 ของทุกสัปดาห์เป็นวันทบทวนทั้งสัปดาห์ · ประโยคจะยาวและยากขึ้นทีละสัปดาห์ · คำอ่านภาษาไทยเป็นเสียงโดยประมาณ กดปุ่ม “ฟังเสียง” เพื่อฟังสำเนียงเกาหลีจริง · ทำแบบทดสอบได้ 80% ขึ้นไปเพื่อเปิดวันถัดไป · กด “เพิ่มลงหน้าจอหลัก” ในเมนูเบราว์เซอร์ เพื่อเปิดได้เหมือนแอปและเก็บความคืบหน้าไว้</p></main>`;
+      const current = now >= 0 ? LESSONS[now] : null, firstDay = days.length ? LESSONS.indexOf(days[0]) : -1;
+      const progressPct = Math.round(n / days.length * 100);
+      const voiceWarning = settled && !hasKo() ? `<section class="warn"><b>อุปกรณ์นี้ยังไม่มีเสียงภาษาเกาหลี</b><p>${ext ? 'เปิดด้วยเบราว์เซอร์ภายนอกเพื่อฟังเสียง' : 'ลองเพิ่มเสียงภาษาเกาหลีในการตั้งค่าเครื่อง'} · ยังเรียนจากตัวอักษรได้ตามปกติ</p>${ext ? `<a class="primary" href="${esc(ext)}">เปิดในเบราว์เซอร์</a>` : ''}</section>` : '';
+      return shell('home') + `<main class="dash-wrap dashboard"><div class="dashboard-grid"><section class="dash-hero">
+        <div class="hero"><div class="hero-inner"><div><p class="eyebrow">${current?.read?'พื้นฐาน · เรียนอักษร':current?`สัปดาห์ ${current.week} · ${name(now)}`:'สำเร็จครบทุกบท'}</p>
+        <h1 class="ttl" tabindex="-1">${current ? current.th : 'เรียนครบแล้ว เยี่ยมมาก!'}</h1>
+        <p class="hero-ko ko" lang="ko">${current ? current.ko : '축하합니다!'}</p>
+        <p class="subtitle">ภาษาเกาหลีสำหรับชีวิตจริงและการทำงาน</p></div>
+        <div class="hero-graphic" aria-hidden="true"><span class="tile">가</span><span class="tile">한</span><span class="spark">✦</span></div></div>
+        <button class="hero-cta" data-a="${current?'open':'practice'}" data-i="${now}">${current ? (resumeAt(prog,now)>0?'เรียนต่อจากครั้งที่แล้ว':'เริ่มบทเรียน') : 'ฝึกทบทวน'} ${ic.arrow}</button>
+        ${current?.read && firstDay>=0?`<button class="hero-alt" data-a="open" data-i="${firstDay}">ข้ามอักษร · ไปคอร์ส 90 วัน</button>`:''}
+        <div class="hero-pct"><span>คอร์ส 90 วัน · ผ่านแล้ว ${n}/${days.length}</span><b>${progressPct}%</b></div><div class="meter"><i style="width:${progressPct}%"></i></div>
+        </div>
+        <div class="stats-grid">${stat(ic.book,n+'/'+days.length,'บทเรียนที่ผ่าน')}${stat(ic.flame,getStreak(prog),'วันต่อเนื่อง')}${stat(ic.practice,m,'ข้อที่ต้องทบทวน')}</div>
+        ${voiceWarning}
+        </section>
+        <aside class="side"><div class="section-head"><div><h2>ฝึกเพิ่มทุกวัน</h2><p>ฝึกสั้น ๆ ให้จำได้จริง</p></div></div>
+        <div class="quick-grid"><button class="quick" data-a="practice"><span class="picto">${ic.practice}</span><b>ทบทวนบทเรียน</b><small>${m?m+' ข้อที่ตอบผิด':'ฝึกจากบทที่เรียนแล้ว'}</small></button>
+        <button class="quick" data-a="talks"><span class="picto green">${ic.chat}</span><b>ฝึกสนทนา</b><small>${DIALOGS.length} สถานการณ์จริง</small></button></div>
+        <div class="section-head"><h2>เป้าหมายวันนี้</h2></div><div class="progress-card"><h2>${activityDays(prog)[dayKey(new Date())]?.sessions?'✓ เรียนแล้ววันนี้':'ทำบทเรียนหรือฝึกสั้น ๆ'}</h2><p class="hint">เรียนหรือทำแบบทดสอบให้จบ 1 ครั้ง เพื่อสร้างนิสัยทุกวัน</p><div class="meter"><i style="width:${activityDays(prog)[dayKey(new Date())]?.sessions?100:0}%"></i></div></div>
+        </aside>
+        <section class="dash-road"><div class="section-head"><div><h2>เส้นทางการเรียน</h2><p>15 สัปดาห์ · เรียนวันละ 1 บท</p></div></div>
+        <div class="roadmap">${group('hg',now>=0&&!!current?.read,hg.every(i=>done(LESSONS[i]))?'fin':'','ก่อนเริ่ม · อ่านอักษรเกาหลี',`ไม่บังคับ · ผ่านแล้ว ${hg.filter(i=>done(LESSONS[i])).length}/${hg.length} บท`,hg)}${weeks}</div>
+        <p class="note">ผ่านแบบทดสอบ 80% เพื่อเปิดบทถัดไป · วันที่ 6 ของทุกสัปดาห์เป็นวันทบทวน · คำอ่านภาษาไทยเป็นเสียงโดยประมาณ</p>
+        </section></div></main>` + nav('home','dock');
+    },
+    practice() {
+      const m = missedItems(prog).length, learned = learnedItems(prog).length;
+      const card=(icon,title,desc,action,button,disabled=false,green=false)=>`<section class="practice-card"><span class="picto ${green?'green':''}">${icon}</span><div><h2>${title}</h2><p>${desc}</p></div><button class="primary" data-a="${action}" ${disabled?'disabled':''}>${button}</button></section>`;
+      return shell('practice') + `<main class="dash-wrap dashboard"><h1 class="page-title ttl" tabindex="-1">ฝึกฝน</h1><p class="page-sub">ทบทวนให้จำได้ขึ้นใจ และใช้เกาหลีในชีวิตจริง</p>
+      <div class="practice-list">${card(ic.practice,'ข้อที่เคยตอบผิด',m?m+' ข้อ · ตอบถูกแล้วจะหายจากรายการ':'ยังไม่มีข้อที่ตอบผิด','again','ทบทวน',!m)}
+      ${card(ic.star,'ทบทวนแบบผสม',learned?learned+' คำและประโยคจากบทที่ผ่าน':'ผ่านบทเรียนอย่างน้อย 1 บทก่อน','mixed','ฝึกเลย',!learned,true)}
+      ${card(ic.chat,'ฝึกสนทนาตามสถานการณ์',DIALOGS.length+' สถานการณ์ · '+(canHear?'ฝึกพูดหรือเลือกคำตอบ':'ฟังแล้วเลือกคำตอบ'),'talks','เลือก',false,true)}
+      ${card(ic.book,'เรียนอักษรเกาหลี','ฝึกอ่านพยัญชนะ สระ และตัวสะกด','letters','เปิดบท',false)}</div>
+      <p class="note">ทำแบบทดสอบจากบทที่ผ่านแล้วได้โดยไม่เปลี่ยนคะแนนสูงสุดของบทเรียน</p></main>` + nav('practice','dock');
+    },
+    progress() {
+      const days=LESSONS.filter(l=>!l.read), passedDays=days.filter(done).length, letters=LESSONS.filter(l=>l.read), talks=DIALOGS.filter(done).length;
+      const pct=Math.round(passedDays/days.length*100), dates=activityDays(prog), today=new Date();
+      const cal=Array.from({length:7},(_,i)=>{const d=new Date(today);d.setDate(today.getDate()-6+i);const key=dayKey(d);return `<div class="cal-day"><span>${d.toLocaleDateString('th-TH',{weekday:'short'})}</span><span class="cal-dot ${dates[key]?.sessions?'on':''}" title="${key}">${dates[key]?.sessions?ic.check:d.getDate()}</span></div>`;}).join('');
+      const totals=Object.values(dates).reduce((r,v)=>({sessions:r.sessions+(Number(v?.sessions)||0),answered:r.answered+(Number(v?.answered)||0),correct:r.correct+(Number(v?.correct)||0)}),{sessions:0,answered:0,correct:0});
+      return shell('progress')+`<main class="dash-wrap dashboard"><h1 class="page-title ttl" tabindex="-1">ความคืบหน้าของฉัน</h1><p class="page-sub">ทุกบทที่เรียนคืออีกหนึ่งก้าวในการใช้ภาษาเกาหลี</p>
+      <div class="stats-grid">${stat(ic.book,passedDays+'/'+days.length,'บทเรียนที่ผ่าน')}${stat(ic.flame,getStreak(prog),'วันต่อเนื่อง')}${stat(ic.chat,talks+'/'+DIALOGS.length,'บทสนทนาที่ผ่าน')}</div>
+      <div class="progress-grid"><section>
+        <div class="progress-card"><h2>คอร์ส 90 วัน · ${pct}%</h2><div class="meter"><i style="width:${pct}%"></i></div><p class="hint">อักษรเกาหลี ${letters.filter(done).length}/${letters.length} บท (ไม่บังคับ)</p></div>
+        <div class="progress-card"><h2>7 วันล่าสุด</h2><p class="hint">ทำบททดสอบหรือบทสนทนาให้จบเพื่อนับเป็นวันเรียน</p><div class="calendar">${cal}</div><p class="note">${totals.sessions} ครั้ง · ตอบถูก ${totals.answered?Math.round(totals.correct/totals.answered*100)+'%':'—'} (สถิตินับตั้งแต่เวอร์ชันนี้)</p></div>
+        <div class="progress-card"><h2>การแสดงผล</h2><div class="theme-opts">${[['system','ตามเครื่อง'],['light','สว่าง'],['dark','มืด']].map(([v,label],i)=>`<button data-a="theme" data-i="${i}" aria-pressed="${theme===v}">${label}</button>`).join('')}</div><p class="note">ความคืบหน้าถูกบันทึกในเบราว์เซอร์นี้ ไม่ซิงค์ข้ามเครื่อง</p></div>
+      </section><section class="progress-card"><h2>ความคืบหน้าแต่ละสัปดาห์</h2>${WEEKS.map(w=>{const ds=days.filter(l=>l.week===w.n),n=ds.filter(done).length;return `<div class="week-progress"><span>${w.n} · ${w.th}</span><div class="mini-meter"><i style="width:${n/ds.length*100}%"></i></div><b>${n}/${ds.length}</b></div>`;}).join('')}</section></div></main>`+nav('progress','dock');
     },
     talks() {
       const item = i => { const d = DIALOGS[i], best = prog[d.id]?.best;
@@ -1632,7 +1703,7 @@ function loadProgress(storage) {
       const parts = WEEKS.map(w => { const is = w.talks.map(id => DIALOGS.findIndex(d => d.id === id)).filter(i => i >= 0); is.forEach(i => seen.add(i));
         return is.length ? `<h2 style="margin-top:18px">สัปดาห์ที่ ${w.n} · ${w.th}</h2><ol class="path talks">${is.map(item).join('')}</ol>` : ''; }).join('');
       const rest = DIALOGS.map((d, i) => i).filter(i => !seen.has(i));
-      return top('ฝึกสนทนาตามสถานการณ์', '', DIALOGS.filter(done).length / DIALOGS.length * 100) +
+      return top('ฝึกสนทนาตามสถานการณ์', '', DIALOGS.filter(done).length / DIALOGS.length * 100, 'practice') +
         `<main class="wrap"><p class="hint">ฟังสิ่งที่อีกฝ่ายพูด แล้ว${canHear ? 'พูดตอบเป็นภาษาเกาหลี (ดูคำใบ้หรือตัวเลือกได้)' : 'เลือกคำตอบที่เหมาะสม'} เริ่มจากสถานการณ์ไหนก่อนก็ได้</p>
         ${parts}${rest.length ? `<ol class="path talks">${rest.map(item).join('')}</ol>` : ''}</main>`;
     },
@@ -1670,10 +1741,11 @@ function loadProgress(storage) {
     learn() {
       const l = LESSONS[S.l], it = l.items[S.i], last = S.i === l.items.length - 1;
       return top(`${name(S.l)} · ${l.th}`, `${S.i + 1}/${l.items.length}`, (S.i + 1) / l.items.length * 100) +
-        `<main class="wrap"><section class="card">
+        `<main class="wrap"><section class="card lesson-card">
           <p class="lab">${l.read ? 'ตัวอักษร' : 'ภาษาเกาหลี'}</p>
           <p class="big ko" lang="ko">${it.ko}</p>
-          <p class="pron">${it.pron}</p>
+          ${l.read||!prog.hidePron?`<p class="pron">${it.pron}</p>`:''}
+          ${l.read?'':`<button class="pron-switch" data-a="pron" aria-pressed="${!prog.hidePron}">${prog.hidePron?'แสดงคำอ่านไทย':'ซ่อนคำอ่านไทย'}</button>`}
           <div class="say"><button class="play" data-a="say">${ic.vol}ฟังเสียง</button><button class="ghost" data-a="slow">ฟังช้า ๆ</button>${canHear && !l.read ? micBtn('ลองพูด') : ''}</div>
           ${S.heard ? heardBox(S.heard) : ''}
           <hr><p class="lab">${l.read ? 'วิธีอ่าน' : 'ความหมาย'}</p><p class="mean">${it.th}</p>
@@ -1685,7 +1757,7 @@ function loadProgress(storage) {
     quiz() {
       const q = S.q[S.i], l = lessonOf(q.item), ans = S.pick != null, last = S.i === S.q.length - 1;
       const head = q.type === 'meaning'
-        ? `<p class="lab">${l.read ? 'ตัวนี้อ่านว่าอะไร?' : 'ประโยคนี้แปลว่าอะไร?'}</p><p class="big ko" lang="ko">${q.item.ko}</p>${l.read ? '' : `<p class="pron">${q.item.pron}</p>`}
+        ? `<p class="lab">${l.read ? 'ตัวนี้อ่านว่าอะไร?' : 'ประโยคนี้แปลว่าอะไร?'}</p><p class="big ko" lang="ko">${q.item.ko}</p>${l.read || prog.hidePron ? '' : `<p class="pron">${q.item.pron}</p>`}
            ${l.read ? '' : `<div class="say"><button class="ghost" data-a="say">${ic.vol}ฟังเสียง</button></div>`}`
         : `<p class="lab">${l.read ? 'ฟังแล้วเลือกตัวที่ได้ยิน' : 'ฟังแล้วเลือกประโยคที่ได้ยิน'}</p>` + (hasKo()
           ? `<button class="play huge" data-a="say">${ic.vol}ฟังอีกครั้ง</button>`
@@ -1696,8 +1768,8 @@ function loadProgress(storage) {
         return `<button class="opt ${cls}" data-a="pick" data-i="${n}"${ans ? ' disabled' : ''}>${label}${ans && n === q.answer ? ic.check + '<span class="sr">(คำตอบที่ถูก)</span>' : ans && n === S.pick ? '<span class="sr">(คำตอบของคุณ)</span>' : ''}</button>`;
       }).join('');
       const ok = S.pick === q.answer;
-      return top(S.rev ? 'ทบทวนข้อที่เคยตอบผิด' : `แบบทดสอบ · ${name(S.l)}`, `${S.i + 1}/${S.q.length}`, (S.i + (ans ? 1 : 0)) / S.q.length * 100) +
-        `<main class="wrap">${head}<div class="opts">${opts}</div></main>
+      return top(S.rev ? (S.mode==='mixed'?'ทบทวนแบบผสม':'ทบทวนข้อที่เคยตอบผิด') : `แบบทดสอบ · ${name(S.l)}`, `${S.i + 1}/${S.q.length}`, (S.i + (ans ? 1 : 0)) / S.q.length * 100, S.rev?'practice':'home') +
+        `<main class="wrap"><section class="quiz-prompt">${head}</section><div class="opts">${opts}</div>${ans?`<section class="answer-card"><strong>${ok?'จำไว้ได้เลย · คำตอบที่ถูก':'คำตอบที่ถูกต้อง'}</strong><p class="ko" lang="ko">${q.item.ko}</p><p class="pron">${q.item.pron}</p><p class="hint">${q.item.th}</p></section>`:''}</main>
         <nav class="bar"><div class="wrap">${ans
           ? `<p class="fb ${ok ? 'yes' : 'no'}">${ok ? 'ถูกต้อง!' : 'ยังไม่ถูก ดูข้อที่มีเครื่องหมายถูก'}</p>
              <button class="primary" data-a="nextq" style="flex:none">${last ? 'ดูผลคะแนน' : 'ถัดไป'}</button>`
@@ -1705,16 +1777,16 @@ function loadProgress(storage) {
     },
     result() {
       const l = LESSONS[S.l], tot = S.q.length, ok = passed(S.n, tot), nx = S.l + 1 < LESSONS.length, m = missedItems(prog).length;
-      const msg = S.rev ? (m ? `เหลืออีก ${m} ข้อที่ต้องทบทวน` : 'เยี่ยมมาก! ทบทวนครบทุกข้อแล้ว') : ok ? (nx ? `ผ่านแล้ว! ${name(S.l + 1)} เปิดแล้ว` : (l.read ? 'ยินดีด้วย! อ่านอักษรครบแล้ว' : `ยินดีด้วย! เรียนครบ ${LESSONS.filter(x => !x.read).length} วันแล้ว`))
+      const msg = S.rev ? (S.mode==='mixed'?'ฝึกทบทวนเสร็จแล้ว · คะแนนบทเรียนเดิมไม่เปลี่ยนแปลง':m ? `เหลืออีก ${m} ข้อที่ต้องทบทวน` : 'เยี่ยมมาก! ทบทวนครบทุกข้อแล้ว') : ok ? (nx ? `ผ่านแล้ว! ${name(S.l + 1)} เปิดแล้ว` : (l.read ? 'ยินดีด้วย! อ่านอักษรครบแล้ว' : `ยินดีด้วย! เรียนครบ ${LESSONS.filter(x => !x.read).length} วันแล้ว`))
         : 'ต้องได้ 80% ขึ้นไปจึงจะผ่าน ลองทบทวนแล้วทำใหม่อีกครั้ง';
       return `<header class="band"><div class="wrap">
-        <p class="kick">${S.rev ? 'ทบทวนข้อที่เคยตอบผิด' : `${name(S.l)} · ${l.th}`}</p>
+        <p class="kick">${S.rev ? (S.mode==='mixed'?'ทบทวนแบบผสม':'ทบทวนข้อที่เคยตอบผิด') : `${name(S.l)} · ${l.th}`}</p>
         <p class="score ttl" tabindex="-1">${S.n}<span>/${tot}</span></p><p class="kick">ถูก ${Math.round(S.n / tot * 100)}%</p></div></header>
         <main class="wrap"><p class="msg">${msg}</p><div class="acts">
-          ${S.rev ? (m ? '<button class="primary" data-a="again">ทบทวนต่อ</button>' : '') : ok && nx ? `<button class="primary" data-a="open" data-i="${S.l + 1}">ไป${name(S.l + 1)}</button>` : `<button class="primary" data-a="quiz">ทำแบบทดสอบอีกครั้ง</button>`}
+          ${S.rev ? (S.mode==='mixed'?'<button class="primary" data-a="mixed">ฝึกอีกครั้ง</button>':m ? '<button class="primary" data-a="again">ทบทวนต่อ</button>' : '') : ok && nx ? `<button class="primary" data-a="open" data-i="${S.l + 1}">ไป${name(S.l + 1)}</button>` : `<button class="primary" data-a="quiz">ทำแบบทดสอบอีกครั้ง</button>`}
           ${S.rev ? '' : `<button class="ghost" data-a="review">${l.review ? 'ดูประโยคทั้งสัปดาห์' : 'ทบทวนบทเรียน'}</button>`}
           ${!S.rev && l.review ? (WEEKS[l.week - 1]?.talks || []).map(id => DIALOGS.findIndex(d => d.id === id)).filter(i => i >= 0).map(i => `<button class="ghost" data-a="talk" data-i="${i}">ฝึกสนทนา: ${DIALOGS[i].th}</button>`).join('') : ''}
-          <button class="ghost" data-a="home">กลับหน้าแรก</button></div>
+          ${S.rev?'<button class="ghost" data-a="practice">กลับหน้าฝึกฝน</button>':''}<button class="ghost" data-a="home">กลับหน้าแรก</button></div>
           ${S.miss.length ? `<h2 style="margin-top:24px">ข้อที่ควรทบทวน</h2><ul class="miss" style="margin-top:4px">${S.miss.map(x => `<li><p class="ko" lang="ko">${x.ko}</p><p class="pron">${x.pron}</p><p>${x.th}</p></li>`).join('')}</ul>` : ''}
         </main>`;
     },
@@ -1735,23 +1807,30 @@ function loadProgress(storage) {
   addEventListener('popstate', () => {
     if (skipPop) { skipPop = false; return; }
     pushed = false;
-    const p = parentOf(S.s, S.from);
+    const p = parentOf(S.s, S.rev && ['quiz','result'].includes(S.s)?'practice':S.from);
     if (p) { synth?.cancel(); go(p); }
   });
-  const go = (s, o) => { rec?.abort(); S = Object.assign({}, S, o, { s, mic: false }); syncHist(); draw(true); };
+  const go = (s, o) => { rec?.abort(); clearTimeout(tt); toastEl.hidden = true; S = Object.assign({}, S, o, { s, mic: false }); syncHist(); draw(true); };
   const listenNow = () => { const q = S.q[S.i]; if ((S.s === 'talk' || q.type === 'listen') && hasKo()) speak(q.item); };
-  function ask(items, rev, n, o) { go('quiz', Object.assign({ q: makeQuiz(items, null, n), rev, i: 0, n: 0, pick: null, miss: [] }, o)); listenNow(); }
+  function ask(items, rev, n, o) { if (!items.length) return toast('ยังไม่มีข้อให้ฝึก'); go('quiz', Object.assign({ q: makeQuiz(items, null, n), rev, mode: rev?'mistakes':null, from: rev?'practice':'home', i: 0, n: 0, pick: null, miss: [] }, o)); listenNow(); }
   const startQuiz = () => ask(LESSONS[S.l].items, false, quizN(S.l));
   const mark = () => { setAt(prog, LESSONS[S.l].id, S.i); save(); };
 
   const act = {
     open(i) {
       if (!isUnlocked(prog, i)) return toast(`ทำแบบทดสอบ${name(i - 1)} ให้ได้ 80% ขึ้นไปก่อน`);
+      prog.lastLesson=LESSONS[i].id; save();
       if (LESSONS[i].review) return ask(LESSONS[i].items, false, QUIZ_REVIEW, { l: i }); // วันทบทวน = แบบทดสอบทั้งสัปดาห์
-      const at = resumeAt(prog, i); go('learn', { l: i, i: at, heard: null });
+      const at = resumeAt(prog, i); go('learn', { l: i, i: at, heard: null, rev:false, from:'home' });
       if (at) toast(`ดูต่อจากข้อ ${at + 1} · กด “ก่อนหน้า” เพื่อย้อนกลับ`);
     },
     home() { synth?.cancel(); go('home'); },
+    practice() { synth?.cancel(); go('practice'); },
+    progress() { synth?.cancel(); go('progress'); },
+    mixed() { ask(learnedItems(prog), true, QUIZ_N, {mode:'mixed'}); },
+    letters() { const i=LESSONS.findIndex((l,n)=>l.read && isUnlocked(prog,n) && !done(l)); act.open(i>=0?i:0); },
+    theme(i) { theme=['system','light','dark'][i] || 'system'; prog.theme=theme; save(); applyTheme(); draw(); },
+    pron() { prog.hidePron=!prog.hidePron; save(); draw(); },
     talks() { synth?.cancel(); go('talks'); },
     talk(d) { go('talk', { from: S.s === 'home' || S.s === 'talks' ? S.s : S.s === 'result' ? 'home' : S.from, d, q: makeTalk(DIALOGS[d]), i: 0, n: 0, pick: null, miss: [], hint: false, show: false, clue: false, spoke: null, voice: null }); listenNow(); },
     clue() { S.clue = true; draw(); },
@@ -1785,6 +1864,7 @@ function loadProgress(storage) {
     nextq() {
       if (S.i < S.q.length - 1) { S.i++; S.pick = null; S.hint = false; S.show = false; S.clue = false; S.spoke = null; S.voice = null; draw(true); listenNow(); return; }
       const talk = S.s === 'talk';
+      recordSession(prog, S.n, S.q.length); save();
       if (talk || !S.rev) {
         const id = talk ? DIALOGS[S.d].id : LESSONS[S.l].id;
         prog[id] = { best: Math.max(prog[id]?.best || 0, S.n / S.q.length) }; save();
@@ -1796,7 +1876,7 @@ function loadProgress(storage) {
   app.addEventListener('toggle', e => { const w = e.target.dataset?.w; if (w) wkOpen[w] = e.target.open; }, true);
   app.addEventListener('click', e => {
     const b = e.target.closest('[data-a]');
-    if (b && !b.disabled) act[b.dataset.a](+b.dataset.i);
+    if (b && !b.disabled && typeof act[b.dataset.a] === 'function') act[b.dataset.a](+b.dataset.i);
   });
   addEventListener('keydown', e => {
     if (S.s !== 'learn' || e.target.closest('input,textarea')) return;
@@ -1808,6 +1888,8 @@ function loadProgress(storage) {
   window.claude?.hot?.snapshot(() => ({ ...S, id: LESSONS[S.l]?.id }));
   const start = d => { const l = LESSONS.findIndex(x => x.id === d?.id); S = d && V[d.s] && (l >= 0 || d.rev || DIALOGS[d.d]) ? { ...d, l } : { s: 'home' }; pushed = !!history.state?.kft; syncHist(); try { draw(true); } catch (e) { S = { s: 'home' }; draw(true); } };
   window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+  if (synth) { loadV(); synth.addEventListener?.('voiceschanged', loadV); }
+  setTimeout(settle, 1500);
 }
 </script>
 </body>
