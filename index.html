@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>เรียนภาษาเกาหลี</title>
 <meta name="description" content="เรียนประโยคเกาหลีที่ใช้จริงในชีวิตประจำวันและที่ทำงาน มีคำอ่านภาษาไทยและเสียงอ่าน ใช้ฟรี">
-<meta name="theme-color" content="#fffaf1">
+<meta name="theme-color" content="#f2f4f6">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
@@ -136,7 +136,7 @@ h2{font-size:17px;margin:0 0 4px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}.primary:active,.ghost:active,.play:active,.opt:active{transform:none}}
 </style>
-<link rel="stylesheet" href="design.css?v=3">
+<link rel="stylesheet" href="design.css?v=4">
 </head>
 <body>
 <div id="app"></div>
@@ -1542,6 +1542,8 @@ function loadProgress(storage) {
     arrow: svg('<path d="M4 12h16m-6-6 6 6-6 6"/>'),
     star: svg('<path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3 1.1-6.2L3 9.6l6.2-.9z"/>'),
     clock: svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+    chevron: svg('<path d="m9 18 6-6-6-6"/>'),
+    info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 7h.01"/>'),
   };
   const NOV = 'อุปกรณ์นี้ยังไม่มีเสียงภาษาเกาหลี ลองเปิดด้วย Chrome หรือเพิ่มเสียงภาษาเกาหลีในการตั้งค่าเครื่อง';
   const byKo = Object.fromEntries(allItems().map(x => [x.ko, x]));
@@ -1647,23 +1649,22 @@ function loadProgress(storage) {
       }).join('');
       const current = now >= 0 ? LESSONS[now] : null, firstDay = days.length ? LESSONS.indexOf(days[0]) : -1;
       const progressPct = Math.round(n / days.length * 100);
-      const voiceWarning = settled && !hasKo() ? `<section class="warn"><b>อุปกรณ์นี้ยังไม่มีเสียงภาษาเกาหลี</b><p>${ext ? 'เปิดด้วยเบราว์เซอร์ภายนอกเพื่อฟังเสียง' : 'ลองเพิ่มเสียงภาษาเกาหลีในการตั้งค่าเครื่อง'} · ยังเรียนจากตัวอักษรได้ตามปกติ</p>${ext ? `<a class="primary" href="${esc(ext)}">เปิดในเบราว์เซอร์</a>` : ''}</section>` : '';
+      const voiceWarning = settled && !hasKo() ? `<section class="warn"><span class="warn-icon">${ic.info}</span><div><b>อุปกรณ์นี้ยังไม่มีเสียงภาษาเกาหลี</b><p>${ext ? 'เปิดด้วยเบราว์เซอร์ภายนอกเพื่อฟังเสียง' : 'ลองเพิ่มเสียงภาษาเกาหลีในการตั้งค่าเครื่อง'} · ยังเรียนจากตัวอักษรได้ตามปกติ</p></div>${ext ? `<a class="primary" href="${esc(ext)}">เปิดในเบราว์เซอร์</a>` : ''}</section>` : '';
       return shell('home') + `<main class="dash-wrap dashboard"><div class="dashboard-grid"><section class="dash-hero">
-        <div class="hero"><div class="hero-inner"><div><p class="eyebrow">${current?.read?'พื้นฐาน · เรียนอักษร':current?`สัปดาห์ ${current.week} · ${name(now)}`:'สำเร็จครบทุกบท'}</p>
+        <div class="hero"><div class="hero-head"><span>บทเรียนวันนี้</span><span class="hero-badge">${current?'เรียนทีละขั้น':'ครบทุกบท'}</span></div><div class="hero-inner"><div><p class="eyebrow">${current?.read?'พื้นฐาน · เรียนอักษร':current?`สัปดาห์ ${current.week} · ${name(now)}`:'สำเร็จครบทุกบท'}</p>
         <h1 class="ttl" tabindex="-1">${current ? current.th : 'เรียนครบแล้ว เยี่ยมมาก!'}</h1>
         <p class="hero-ko ko" lang="ko">${current ? current.ko : '축하합니다!'}</p>
-        <p class="subtitle">ภาษาเกาหลีสำหรับชีวิตจริงและการทำงาน</p></div>
-        <div class="hero-graphic" aria-hidden="true"><span class="tile">가</span><span class="tile">한</span><span class="spark">✦</span></div></div>
+        </div><div class="hero-graphic" aria-hidden="true"><span class="tile ko">${current?.read?(current.mark||'한'):'한'}</span></div></div>
+        <div class="hero-pct"><span>คอร์ส 90 วัน · ผ่านแล้ว ${n}/${days.length}</span><b>${progressPct}%</b></div><div class="meter" role="progressbar" aria-label="ความคืบหน้า" aria-valuenow="${progressPct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${progressPct}%"></i></div>
         <button class="hero-cta" data-a="${current?'open':'practice'}" data-i="${now}">${current ? (resumeAt(prog,now)>0?'เรียนต่อจากครั้งที่แล้ว':'เริ่มบทเรียน') : 'ฝึกทบทวน'} ${ic.arrow}</button>
         ${current?.read && firstDay>=0?`<button class="hero-alt" data-a="open" data-i="${firstDay}">ข้ามอักษร · ไปคอร์ส 90 วัน</button>`:''}
-        <div class="hero-pct"><span>คอร์ส 90 วัน · ผ่านแล้ว ${n}/${days.length}</span><b>${progressPct}%</b></div><div class="meter"><i style="width:${progressPct}%"></i></div>
         </div>
         <div class="stats-grid">${stat(ic.book,n+'/'+days.length,'บทเรียนที่ผ่าน')}${stat(ic.flame,getStreak(prog),'วันต่อเนื่อง')}${stat(ic.practice,m,'ข้อที่ต้องทบทวน')}</div>
         ${voiceWarning}
         </section>
         <aside class="side"><div class="section-head"><div><h2>ฝึกเพิ่มทุกวัน</h2><p>ฝึกสั้น ๆ ให้จำได้จริง</p></div></div>
-        <div class="quick-grid"><button class="quick" data-a="practice"><span class="picto">${ic.practice}</span><b>ทบทวนบทเรียน</b><small>${m?m+' ข้อที่ตอบผิด':'ฝึกจากบทที่เรียนแล้ว'}</small></button>
-        <button class="quick" data-a="talks"><span class="picto green">${ic.chat}</span><b>ฝึกสนทนา</b><small>${DIALOGS.length} สถานการณ์จริง</small></button></div>
+        <div class="quick-grid"><button class="quick" data-a="practice"><span class="picto">${ic.practice}</span><span><b>ทบทวนบทเรียน</b><small>${m?m+' ข้อที่ตอบผิด':'ฝึกจากบทที่เรียนแล้ว'}</small></span><span class="chevron">${ic.chevron}</span></button>
+        <button class="quick" data-a="talks"><span class="picto green">${ic.chat}</span><span><b>ฝึกสนทนา</b><small>${DIALOGS.length} สถานการณ์จริง</small></span><span class="chevron">${ic.chevron}</span></button></div>
         <div class="section-head"><h2>เป้าหมายวันนี้</h2></div><div class="progress-card"><h2>${activityDays(prog)[dayKey(new Date())]?.sessions?'✓ เรียนแล้ววันนี้':'ทำบทเรียนหรือฝึกสั้น ๆ'}</h2><p class="hint">เรียนหรือทำแบบทดสอบให้จบ 1 ครั้ง เพื่อสร้างนิสัยทุกวัน</p><div class="meter"><i style="width:${activityDays(prog)[dayKey(new Date())]?.sessions?100:0}%"></i></div></div>
         </aside>
         <section class="dash-road"><div class="section-head"><div><h2>เส้นทางการเรียน</h2><p>15 สัปดาห์ · เรียนวันละ 1 บท</p></div></div>
@@ -1794,6 +1795,7 @@ function loadProgress(storage) {
 
   function draw(fresh) {
     const keep = document.activeElement?.dataset?.a;
+    app.dataset.screen = S.s;
     app.innerHTML = V[S.s]();
     if (!fresh) (app.querySelector(`[data-a="${keep}"]:not(:disabled)`) || app.querySelector('[data-a=nextq]'))?.focus();
     if (fresh) { scrollTo(0, 0); app.querySelector('.ttl')?.focus({ preventScroll: true }); }
